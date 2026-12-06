@@ -324,10 +324,11 @@ function mono(xs, ys) {
     return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * m[i + 1];
   };
 }
-// nose: rounded radome, then the steep windshield step, then the cockpit roof easing into the cabin
-const NOSE_TOP = mono([0, .05, .15, .35, .7, 1.2, 1.8, 2.3, 2.95, 3.5, 4.3, 5.3, 6.5], [3.25, 3.43, 3.6, 3.78, 3.98, 4.15, 4.3, 4.42, 4.95, 5.2, 5.45, 5.66, 5.79]);
-const NOSE_BOT = mono([0, .05, .15, .35, .7, 1.2, 2, 3, 4.5, 6.5], [3.25, 3.05, 2.88, 2.67, 2.42, 2.2, 1.98, 1.82, 1.69, 1.65]);
-const NOSE_A = mono([0, .05, .15, .35, .7, 1.2, 2, 3, 4.5, 6.5], [0, .28, .48, .72, .98, 1.22, 1.48, 1.70, 1.9, 1.975]);
+// nose profile traced from a side-on photo of an A320 (scaled to 37.57 m overall):
+// short, blunt radome; crown rises through the windshield and reaches full height about 5.5 m back
+const NOSE_TOP = mono([0, .05, .15, .35, .58, 1.0, 1.39, 1.86, 2.28, 3.13, 3.98, 4.84, 5.69, 6.5], [3.13, 3.33, 3.55, 3.83, 4.03, 4.34, 4.60, 4.84, 5.03, 5.38, 5.62, 5.74, 5.79, 5.79]);
+const NOSE_BOT = mono([0, .05, .11, .41, 1.0, 1.86, 3.13, 4.8, 6.5], [3.13, 2.88, 2.73, 2.39, 2.08, 1.85, 1.73, 1.65, 1.65]);
+const NOSE_A = mono([0, .05, .11, .41, 1.0, 1.86, 3.13, 4.8, 6.5], [0, .38, .55, .98, 1.38, 1.70, 1.90, 1.97, 1.975]);
 function fus(s) {
   let top = 5.79, bot = 1.65, a = 1.975;
   if (s < 6.5) { top = NOSE_TOP(s); bot = NOSE_BOT(s); a = NOSE_A(s); }
@@ -683,8 +684,8 @@ function onSkin(s, th, geo, mat, off = 0) {
    ===================================================================== */
 const plane = new THREE.Group(); scene.add(plane);
 
-plane.add(part(mesh(fusGeo(0, 1.75, 40, 72, 1.6), MAT.radome), 'radome', 'Radome'));
-plane.add(part(mesh(fusGeo(1.75, 33.6, 150, 72), MAT.white), 'fuselage', 'Fuselage'));
+plane.add(part(mesh(fusGeo(0, 1.05, 40, 72, 1.6), MAT.radome), 'radome', 'Radome'));
+plane.add(part(mesh(fusGeo(1.05, 33.6, 160, 72, 1.15), MAT.white), 'fuselage', 'Fuselage'));
 plane.add(part(mesh(fusGeo(33.6, LEN, 24, 72), MAT.white), 'tailcone', 'Tail cone'));
 { // APU exhaust
   const f = fus(LEN), g = new THREE.CircleGeometry(1, 32); g.scale(f.a * 0.82, f.b * 0.82, 1); g.rotateY(-Math.PI / 2);
@@ -913,13 +914,13 @@ function buildSide(right) {
     g.add(part(mesh(skinPoly(offsetPoly(P, 0.035), proj, 0.004), MAT.seal), type, name));
     g.add(part(mesh(skinPoly(P, proj, 0.010), MAT.cockpitGlass), type, name));
   };
-  cockpitWin([[0.075, 4.42], [0.80, 4.38], [0.74, 4.82], [0.07, 4.87]], frontProj, 'windshield', `Windshield (${S})`);
-  cockpitWin([[2.72, 4.38], [3.56, 4.38], [3.56, 4.85], [3.15, 4.85]], sideProj, 'sideWin', `Sliding side window (${S})`);
-  cockpitWin([[3.68, 4.38], [4.24, 4.38], [4.33, 4.46], [4.33, 4.6], [3.68, 4.83]], sideProj, 'sideWin', `Rear side window (${S})`);
+  cockpitWin([[0.07, 4.50], [1.02, 4.18], [0.90, 4.61], [0.07, 4.86]], frontProj, 'windshield', `Windshield (${S})`);
+  cockpitWin([[1.52, 4.14], [2.36, 4.14], [2.36, 4.66], [1.98, 4.66]], sideProj, 'sideWin', `Sliding side window (${S})`);
+  cockpitWin([[2.46, 4.14], [2.88, 4.14], [2.94, 4.2], [2.94, 4.48], [2.46, 4.65]], sideProj, 'sideWin', `Rear side window (${S})`);
   { // wiper parked along the bottom of the windshield
-    const a = frontProj(0.70, 4.40, 0.03)[0], b = frontProj(0.22, 4.44, 0.03)[0];
+    const a = frontProj(0.88, 4.19, 0.03)[0], b = frontProj(0.30, 4.42, 0.03)[0];
     g.add(part(cylBetween(a, b, 0.012, MAT.seal, 6), 'wiper', `Windshield wiper (${S})`));
-    g.add(part(cylBetween(a, frontProj(0.74, 4.33, 0.02)[0], 0.016, MAT.seal, 6), 'wiper', `Windshield wiper (${S})`));
+    g.add(part(cylBetween(a, frontProj(0.94, 4.10, 0.02)[0], 0.016, MAT.seal, 6), 'wiper', `Windshield wiper (${S})`));
   }
   // doors
   const door = (sc, w, yc, h, type, name) => {
@@ -927,7 +928,7 @@ function buildSide(right) {
     g.add(part(mesh(fusPatch(sc - w / 2 - 0.045, sc + w / 2 + 0.045, t - dt - e, t + dt + e, 0.006, 4, 8), MAT.frame), type, name));
     g.add(part(mesh(fusPatch(sc - w / 2, sc + w / 2, t - dt, t + dt, 0.013, 4, 8), MAT.door), type, name));
   };
-  door(4.95, 0.81, 4.33, 1.85, 'paxDoor', `Passenger door 1${sn}`);
+  door(4.75, 0.81, 4.3, 1.85, 'paxDoor', `Passenger door 1${sn}`);
   door(30.95, 0.81, 4.33, 1.85, 'paxDoor', `Passenger door 2${sn}`);
   door(15.45, 0.51, 4.05, 1.02, 'owExit', `Overwing exit (${S}, forward)`);
   door(16.45, 0.51, 4.05, 1.02, 'owExit', `Overwing exit (${S}, aft)`);
@@ -944,17 +945,17 @@ function buildSide(right) {
     shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r); shape.lineTo(-w / 2, -h / 2 + r); shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
     const base = new THREE.ShapeGeometry(shape, 4), list = [];
     const at = (s, y) => { const t = thAtY(s, y), p = fusPoint(s, t, 0.016), n = fusNormal(s, t); const m = new THREE.Matrix4().lookAt(n, new V3(), UPV); m.setPosition(p); list.push(base.clone().applyMatrix4(m)); };
-    for (let s = 6.55; s < 30.0; s += 0.533) { if (s > 14.95 && s < 16.95) continue; at(s, 4.18); }
+    for (let s = 5.85; s < 30.0; s += 0.533) { if (s > 14.95 && s < 16.95) continue; at(s, 4.26); }
     at(15.45, 4.2); at(16.45, 4.2);
-    at(4.95, 4.75); at(30.95, 4.75);
+    at(4.75, 4.72); at(30.95, 4.75);
     g.add(part(mesh(mergeGeometries(list), MAT.glass), 'cabinWin', 'Cabin windows'));
   }
   // air-data sensors
   const pitotAt = (s, t, name) => { const base = fusPoint(s, t, 0), n = fusNormal(s, t); const tip = base.clone().addScaledVector(n, 0.12); g.add(part(cylBetween(base, tip, 0.018, MAT.metal, 8), 'pitot', name, 'Pitot probes')); g.add(part(cylBetween(tip, tip.clone().add(new V3(0.16, 0, 0)), 0.014, MAT.metal, 8), 'pitot', name, 'Pitot probes')); };
   const aoaAt = (s, t) => { const m = onSkin(s, t, new THREE.BoxGeometry(0.16, 0.012, 0.1).translate(-0.05, 0, 0.05), MAT.dark); g.add(part(m, 'aoa', 'Angle-of-attack vane', 'AOA vanes')); };
-  if (right) { pitotAt(2.55, 1.72, 'Pitot probe (First Officer)'); pitotAt(2.7, 1.98, 'Pitot probe (standby)'); aoaAt(3.35, 1.62); }
-  else { pitotAt(2.55, 1.72, 'Pitot probe (Captain)'); aoaAt(3.35, 1.62); aoaAt(3.55, 1.88); }
-  for (const s of [6.05, 6.2]) g.add(part(onSkin(s, 1.92, new THREE.CircleGeometry(0.035, 12), MAT.dark, 0.012), 'staticPort', 'Static ports', 'Static ports'));
+  if (right) { pitotAt(1.55, 1.68, 'Pitot probe (First Officer)'); pitotAt(1.7, 1.92, 'Pitot probe (standby)'); aoaAt(2.0, 1.62); }
+  else { pitotAt(1.55, 1.68, 'Pitot probe (Captain)'); aoaAt(2.0, 1.62); aoaAt(2.2, 1.86); }
+  for (const s of [5.75, 5.9]) g.add(part(onSkin(s, 1.92, new THREE.CircleGeometry(0.035, 12), MAT.dark, 0.012), 'staticPort', 'Static ports', 'Static ports'));
 
   if (!right) g.scale.z = -1;
   return g;
@@ -1094,7 +1095,7 @@ const VIEWS = {
   'Wing': [[X(31), 12, 21], [X(18), 2.4, 9.5]],
   'Tail': [[X(52), 8.5, -16], [X(32.5), 6.4, 0]],
   'Engine': [[X(5), 2.6, 13], [X(13.5), 1.8, 5.75]],
-  'Cockpit': [[X(-6.5), 6.2, -8.0], [X(3.2), 4.2, 0]],
+  'Cockpit': [[X(-6.0), 5.9, -7.4], [X(2.2), 4.1, 0]],
 };
 let tween = null;
 function fly(pos, tgt, dur = 1.2) { tween = { t: 0, dur, p0: camera.position.clone(), p1: pos.clone(), t0: controls.target.clone(), t1: tgt.clone() }; }
