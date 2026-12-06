@@ -48,7 +48,15 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .chips span{font-size:11.5px;padding:4px 9px;border:1px solid var(--line2);border-radius:999px;color:#d6deea}
 .chips b{color:var(--accent);font-weight:600}
 
-.cfg{left:22px;bottom:22px;padding:14px 16px;width:360px;display:grid;gap:12px}
+.cfg{left:22px;bottom:22px;width:360px}
+.pbody{padding:0 16px 14px;display:grid;gap:12px}
+.phead{display:flex;align-items:center;justify-content:space-between;width:100%;padding:11px 16px;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.phead svg{width:16px;height:16px;transition:transform .2s;color:var(--muted)}
+.phead:hover svg{color:var(--text)}
+.collapsed .phead svg{transform:rotate(180deg)}
+.collapsed .pbody,.collapsed .side-body{display:none}
+.side.collapsed{bottom:auto}
+.side-body{display:flex;flex-direction:column;min-height:0;flex:1}
 .row{display:grid;gap:6px}
 .lbl{font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between}
 .lbl em{font-style:normal;color:var(--accent);letter-spacing:.04em;text-transform:none;font-size:11.5px}
@@ -59,7 +67,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .chip:disabled{opacity:.45;cursor:default}
 
 .side{top:22px;right:22px;bottom:22px;width:310px;display:flex;flex-direction:column;overflow:hidden}
-.info{padding:16px 18px 14px;border-bottom:1px solid var(--line)}
+.info{padding:2px 18px 14px;border-bottom:1px solid var(--line)}
 .info .cat{display:inline-block;font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
 .info h2{font:700 28px/1.02 var(--display);letter-spacing:.01em;margin-bottom:8px}
 .info p{font-size:13.5px;color:#c9d2df}
@@ -112,6 +120,7 @@ footer .wrap{padding:30px 26px;display:flex;justify-content:space-between;gap:16
   .title{order:1;margin:14px;max-width:none}
   .cfg{order:3;margin:0 14px;width:auto}
   .side{order:4;margin:14px;width:auto;max-height:520px}
+  .side.collapsed{max-height:none}
   .hint-bar{display:none}
   .two{grid-template-columns:1fr;gap:28px}
   .wrap{padding:70px 18px}
@@ -141,7 +150,9 @@ footer .wrap{padding:30px 26px;display:flex;justify-content:space-between;gap:16
     <div class="chips"><span>Length <b>37.57 m</b></span><span>Span <b>35.80 m</b></span><span>Height <b>11.76 m</b></span></div>
   </div>
 
-  <div class="ov panel cfg">
+  <div class="ov panel cfg" id="cfgPanel">
+    <button class="phead" data-collapse="cfgPanel" aria-expanded="true"><span>Slats, flaps &amp; controls</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 15 6-6 6 6"/></svg></button>
+    <div class="pbody">
     <div class="row">
       <div class="lbl">Slats / flaps <em id="cfgRead">Slats 0° · Flaps 0°</em></div>
       <div class="seg" id="cfgBtns"></div>
@@ -162,9 +173,12 @@ footer .wrap{padding:30px 26px;display:flex;justify-content:space-between;gap:16
       <div class="lbl">View</div>
       <div class="seg" id="viewBtns"></div>
     </div>
+    </div>
   </div>
 
-  <aside class="ov panel side">
+  <aside class="ov panel side" id="sidePanel">
+    <button class="phead" data-collapse="sidePanel" aria-expanded="true"><span>Explore parts</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 15 6-6 6 6"/></svg></button>
+    <div class="side-body">
     <div class="info" id="info">
       <span class="cat" id="iCat">Explore</span>
       <h2 id="iName">Hover over the aircraft</h2>
@@ -172,6 +186,7 @@ footer .wrap{padding:30px 26px;display:flex;justify-content:space-between;gap:16
       <p class="hint" id="iHint">Drag to orbit · right-drag to pan · scroll to zoom</p>
     </div>
     <div class="idx" id="idx"></div>
+    </div>
   </aside>
 
   <div class="ov panel hint-bar" id="hintBar">Hover over a part to identify it · click to pin it</div>
@@ -296,14 +311,27 @@ const LEN = 37.57, HALF = LEN / 2;
 const X = s => HALF - s;
 
 /* ---------- fuselage cross-section along s: half-width a, half-height b, centre yc ---------- */
+// monotone cubic interpolation (no overshoot), flat at the last point
+function mono(xs, ys) {
+  const n = xs.length, d = [], m = new Array(n).fill(0);
+  for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]));
+  m[0] = d[0];
+  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : 3 * (xs[i + 1] - xs[i - 1]) / ((2 * xs[i + 1] - xs[i] - xs[i - 1]) / d[i - 1] + (xs[i + 1] + xs[i] - 2 * xs[i - 1]) / d[i]);
+  return x => {
+    if (x <= xs[0]) return ys[0]; if (x >= xs[n - 1]) return ys[n - 1];
+    let i = 0; while (x > xs[i + 1]) i++;
+    const h = xs[i + 1] - xs[i], t = (x - xs[i]) / h, t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * m[i + 1];
+  };
+}
+// nose: rounded radome, then the steep windshield step, then the cockpit roof easing into the cabin
+const NOSE_TOP = mono([0, .05, .15, .35, .7, 1.2, 1.8, 2.3, 2.95, 3.5, 4.3, 5.3, 6.5], [3.25, 3.43, 3.6, 3.78, 3.98, 4.15, 4.3, 4.42, 4.95, 5.2, 5.45, 5.66, 5.79]);
+const NOSE_BOT = mono([0, .05, .15, .35, .7, 1.2, 2, 3, 4.5, 6.5], [3.25, 3.05, 2.88, 2.67, 2.42, 2.2, 1.98, 1.82, 1.69, 1.65]);
+const NOSE_A = mono([0, .05, .15, .35, .7, 1.2, 2, 3, 4.5, 6.5], [0, .28, .48, .72, .98, 1.22, 1.48, 1.70, 1.9, 1.975]);
 function fus(s) {
   let top = 5.79, bot = 1.65, a = 1.975;
-  if (s < 6) {
-    const u = 1 - s / 6;
-    bot = 1.65 + 1.6 * Math.pow(u, 2.6);
-    top = 5.79 - 2.54 * Math.pow(u, 1.7);
-    a = 1.975 * Math.pow(Math.max(0, 1 - Math.pow(u, 2.4)), 0.55);
-  } else {
+  if (s < 6.5) { top = NOSE_TOP(s); bot = NOSE_BOT(s); a = NOSE_A(s); }
+  else {
     const tb = clamp((s - 23.5) / (LEN - 23.5)), tt = clamp((s - 29.0) / (LEN - 29.0));
     bot = 1.65 + 2.85 * Math.pow(tb, 1.7);
     top = 5.79 - 0.95 * Math.pow(tt, 1.6);
@@ -350,6 +378,47 @@ function fusPatch(s0, s1, th0, th1, off, ns = 10, nt = 10) {
   return g;
 }
 const thAtY = (s, y) => { const f = fus(s); return Math.acos(clamp((y - f.yc) / f.b, -1, 1)); };
+// find the nose station whose cross-section passes through (z, y): projection straight along the fuselage axis
+function frontS(z, y) {
+  const f = s => { const F = fus(s); return ((y - F.yc) / F.b) ** 2 + (z / Math.max(F.a, 1e-4)) ** 2; };
+  let lo = 0.01, hi = 6.5;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (f(m) > 1) lo = m; else hi = m; }
+  return hi;
+}
+const sideProj = (s, y, off) => { const th = thAtY(s, y); return [fusPoint(s, th, off), fusNormal(s, th)]; };
+const frontProj = (z, y, off) => { const s = frontS(z, y), F = fus(s), th = Math.atan2(z / F.a, (y - F.yc) / F.b); return [fusPoint(s, th, off), fusNormal(s, th)]; };
+// grow a simple polygon outwards by d (miter joins)
+function offsetPoly(P, d) {
+  const n = P.length, out = [];
+  let area = 0; for (let i = 0; i < n; i++) { const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % n]; area += x1 * y2 - x2 * y1; }
+  const sg = area > 0 ? 1 : -1;
+  const nrm = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); return [sg * dy / L, -sg * dx / L]; };
+  for (let i = 0; i < n; i++) {
+    const a = P[(i - 1 + n) % n], b = P[i], c = P[(i + 1) % n], n1 = nrm(a, b), n2 = nrm(b, c);
+    const mx = n1[0] + n2[0], my = n1[1] + n2[1], k = d / Math.max(0.3, (mx * n1[0] + my * n1[1]));
+    out.push([b[0] + mx * k, b[1] + my * k]);
+  }
+  return out;
+}
+// lay a 2D outline onto the skin: triangulate, subdivide so it hugs the curve, project every vertex
+function skinPoly(P, proj, off, levels = 3) {
+  const sh = new THREE.Shape(P.map(([u, v]) => new THREE.Vector2(u, v)));
+  let pos = Array.from(new THREE.ShapeGeometry(sh).toNonIndexed().attributes.position.array);
+  for (let l = 0; l < levels; l++) {
+    const nx = [];
+    for (let i = 0; i < pos.length; i += 9) {
+      const A = [pos[i], pos[i + 1]], B = [pos[i + 3], pos[i + 4]], C = [pos[i + 6], pos[i + 7]];
+      const ab = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], bc = [(B[0] + C[0]) / 2, (B[1] + C[1]) / 2], ca = [(C[0] + A[0]) / 2, (C[1] + A[1]) / 2];
+      for (const [p, q, r] of [[A, ab, ca], [ab, B, bc], [ca, bc, C], [ab, bc, ca]]) nx.push(p[0], p[1], 0, q[0], q[1], 0, r[0], r[1], 0);
+    }
+    pos = nx;
+  }
+  const P3 = [], N3 = [];
+  for (let i = 0; i < pos.length; i += 3) { const [p, n] = proj(pos[i], pos[i + 1], off); P3.push(p.x, p.y, p.z); N3.push(n.x, n.y, n.z); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P3, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N3, 3));
+  return g;
+}
 
 /* ---------- lifting surfaces ---------- */
 function airfoil(x, tc, m) {
@@ -487,6 +556,8 @@ const MAT = {
   frame: std(0x4c535c, 0.6, 0.2),
   door: std(0xe9ebee, 0.4, 0.05),
   glass: std(0x0b1118, 0.12, 0.6),
+  cockpitGlass: new THREE.MeshPhysicalMaterial({ color: 0x0d1822, roughness: 0.04, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6 }),
+  seal: std(0x22262c, 0.7, 0.1),
   dark: std(0x2a2e34, 0.6, 0.3),
   metal: std(0xaab1ba, 0.3, 0.85),
   lip: std(0xd8dde3, 0.18, 0.95),
@@ -503,7 +574,9 @@ const lightMat = (hex, kind) => { const m = new THREE.MeshStandardMaterial({ col
 /* ---------- part registry (hover targets) ---------- */
 const TYPES = {
   radome:     ['Radome', 'Fuselage', 'Composite nose cone that radio waves pass through. Behind it sits the weather radar antenna.'],
-  cockpitWin: ['Flight-deck windows', 'Fuselage', 'Six windows: two windshields plus two side windows each side. The sliding side window opens and serves as a crew escape route on the ground.'],
+  windshield: ['Windshield', 'Fuselage', 'Two laminated glass panels in front of the pilots, electrically heated against ice and misting and built to withstand bird strikes.'],
+  sideWin:    ['Flight-deck side window', 'Fuselage', 'Two side windows each side. The forward one slides open on the ground and is the flight crew\u2019s emergency exit (with an escape rope); the rear one is fixed.'],
+  wiper:      ['Windshield wiper', 'Fuselage', 'One wiper per windshield panel, used in heavy rain at low speed; they park along the bottom of the glass.'],
   fuselage:   ['Fuselage', 'Fuselage', 'Pressurised aluminium-alloy tube, 3.95 m wide outside and 3.70 m inside, with a 27.51 m cabin. The widest single-aisle cross-section in service.'],
   cabinWin:   ['Cabin windows', 'Fuselage', 'Passenger windows along the cabin, roughly one per seat row.'],
   belly:      ['Belly fairing', 'Fuselage', 'Wing-to-body fairing. Smooths the airflow where the wing meets the fuselage and covers the main-gear bays and the air-conditioning packs.'],
@@ -834,12 +907,20 @@ function buildSide(right) {
   }
 
   /* ---- skin details on this side ---- */
-  // flight-deck windows
-  const cw = [[1.95, 2.78, 0.24, 0.84], [2.86, 3.5, 0.64, 1.06], [3.58, 4.05, 0.68, 1.03]];
-  cw.forEach(([s0, s1, t0, t1]) => {
-    g.add(part(mesh(fusPatch(s0 - 0.06, s1 + 0.06, t0 - 0.03, t1 + 0.03, 0.006, 6, 6), MAT.frame), 'cockpitWin', 'Flight-deck windows'));
-    g.add(part(mesh(fusPatch(s0, s1, t0, t1, 0.012, 6, 6), MAT.glass), 'cockpitWin', 'Flight-deck windows'));
-  });
+  // flight-deck windows. Windshield drawn in front view (z, y), side windows in side view (s, y),
+  // each laid onto the curved nose with a dark seal around the glass.
+  const cockpitWin = (P, proj, type, name) => {
+    g.add(part(mesh(skinPoly(offsetPoly(P, 0.035), proj, 0.004), MAT.seal), type, name));
+    g.add(part(mesh(skinPoly(P, proj, 0.010), MAT.cockpitGlass), type, name));
+  };
+  cockpitWin([[0.075, 4.42], [0.80, 4.38], [0.74, 4.82], [0.07, 4.87]], frontProj, 'windshield', `Windshield (${S})`);
+  cockpitWin([[2.72, 4.38], [3.56, 4.38], [3.56, 4.85], [3.15, 4.85]], sideProj, 'sideWin', `Sliding side window (${S})`);
+  cockpitWin([[3.68, 4.38], [4.24, 4.38], [4.33, 4.46], [4.33, 4.6], [3.68, 4.83]], sideProj, 'sideWin', `Rear side window (${S})`);
+  { // wiper parked along the bottom of the windshield
+    const a = frontProj(0.70, 4.40, 0.03)[0], b = frontProj(0.22, 4.44, 0.03)[0];
+    g.add(part(cylBetween(a, b, 0.012, MAT.seal, 6), 'wiper', `Windshield wiper (${S})`));
+    g.add(part(cylBetween(a, frontProj(0.74, 4.33, 0.02)[0], 0.016, MAT.seal, 6), 'wiper', `Windshield wiper (${S})`));
+  }
   // doors
   const door = (sc, w, yc, h, type, name) => {
     const t = thAtY(sc, yc), f = fus(sc), r = (f.a + f.b) / 2, dt = h / 2 / r, e = 0.045 / r;
@@ -975,6 +1056,14 @@ function setHover(p, e) {
   } else tip.classList.remove('show');
 }
 
+/* ---------- collapsible panels ---------- */
+document.querySelectorAll('[data-collapse]').forEach(b => {
+  const el = $(b.dataset.collapse);
+  const set = c => { el.classList.toggle('collapsed', c); b.setAttribute('aria-expanded', String(!c)); };
+  set(false);
+  b.onclick = () => set(!el.classList.contains('collapsed'));
+});
+
 /* ---------- configuration controls ---------- */
 const CONFIGS = { '0': [0, 0], '1': [18, 0], '1+F': [18, 10], '2': [22, 15], '3': [22, 20], 'FULL': [27, 40] };
 const CFG_ORDER = ['0', '1', '1+F', '2', '3', 'FULL'];
@@ -1005,6 +1094,7 @@ const VIEWS = {
   'Wing': [[X(31), 12, 21], [X(18), 2.4, 9.5]],
   'Tail': [[X(52), 8.5, -16], [X(32.5), 6.4, 0]],
   'Engine': [[X(5), 2.6, 13], [X(13.5), 1.8, 5.75]],
+  'Cockpit': [[X(-6.5), 6.2, -8.0], [X(3.2), 4.2, 0]],
 };
 let tween = null;
 function fly(pos, tgt, dur = 1.2) { tween = { t: 0, dur, p0: camera.position.clone(), p1: pos.clone(), t0: controls.target.clone(), t1: tgt.clone() }; }
