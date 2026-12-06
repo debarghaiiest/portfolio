@@ -1,6 +1,6 @@
 # Portfolio
 
-Source for my personal portfolio site, live at https://debargha-projects.pages.dev
+Source for my personal portfolio site, live at https://debargha-portfolio.pages.dev
 
 It is a plain static site (HTML, CSS and a little JavaScript) with no build step.
 
@@ -18,6 +18,7 @@ deploys every push to `main` automatically.
 
 ## Cloudflare Pages settings
 
+- Project: debargha-portfolio
 - Framework preset: None
 - Build command: (leave empty)
 - Build output directory: `/`
